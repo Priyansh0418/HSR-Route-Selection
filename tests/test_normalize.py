@@ -133,3 +133,35 @@ class TestNormalizeAll:
         scores = result["normalized_matrix"]["test"]
         for score in scores.values():
             assert score == 0.5
+
+
+class TestNormalizeCriterionEdgeCases:
+    def test_spread_zero_returns_half_cost(self):
+        """normalize_criterion: spread==0 must return 0.5 for all routes (cost)."""
+        values = {"Route 1": 42.0, "Route 2": 42.0, "Route 3": 42.0}
+        result = normalize_criterion(values, "cost")
+        assert all(v == 0.5 for v in result.values()), \
+            f"Expected all 0.5 for spread=0 (cost), got {result}"
+
+    def test_spread_zero_returns_half_benefit(self):
+        """normalize_criterion: spread==0 must return 0.5 for all routes (benefit)."""
+        values = {"Route 1": 100.0, "Route 2": 100.0, "Route 3": 100.0}
+        result = normalize_criterion(values, "benefit")
+        assert all(v == 0.5 for v in result.values()), \
+            f"Expected all 0.5 for spread=0 (benefit), got {result}"
+
+    def test_precomputed_bounds_match_auto(self):
+        """Passing x_min/x_max explicitly must yield identical results to auto-computation."""
+        values = {"Route 1": 57.781, "Route 2": 60.756, "Route 3": 57.652}
+        auto   = normalize_criterion(values, "cost")
+        manual = normalize_criterion(values, "cost", x_min=57.652, x_max=60.756)
+        for route in values:
+            assert abs(auto[route] - manual[route]) < 1e-9, \
+                f"Mismatch for {route}: auto={auto[route]}, manual={manual[route]}"
+
+    def test_single_route_spread_zero(self):
+        """Single-entry dict with spread==0 should return 0.5."""
+        values = {"Route 1": 99.9}
+        result = normalize_criterion(values, "benefit")
+        assert result["Route 1"] == 0.5
+

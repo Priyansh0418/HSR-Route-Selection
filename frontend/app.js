@@ -10,7 +10,9 @@
  *   7. Academic reconciliation panels
  */
 
-const API = 'http://127.0.0.1:8000';
+const API = (window.location.origin && window.location.origin !== 'null' && window.location.origin.startsWith('http'))
+  ? window.location.origin
+  : 'http://127.0.0.1:8000';
 
 const ROUTE_COLORS = {
   'Route 1': '#3B82F6',
@@ -37,8 +39,73 @@ Chart.defaults.font.family = "'Inter', system-ui, sans-serif";
 Chart.defaults.font.size = 12;
 
 // ═══════════════════════════════════════════════════════════════════════════════
-//  1. LEAFLET MAP
+//  1. LEAFLET MAP & BHUVAN LULC WMS OVERLAY
 // ═══════════════════════════════════════════════════════════════════════════════
+let bhuvanLulcLayer = null; // Global cache for WMS layer to prevent re-fetching
+let _wmsErrorListenerAdded = false; // Guard: add tileerror listener only once
+
+function showWmsNotice(msg) {
+  let notice = $('wms-notice');
+  if (!notice) {
+    notice = document.createElement('div');
+    notice.id = 'wms-notice';
+    notice.className = 'wms-notice-banner';
+    const mapCard = $('map-card');
+    if (mapCard) mapCard.appendChild(notice);
+  }
+  notice.innerHTML = `<span>${msg}</span><button onclick="this.parentElement.remove()">✕</button>`;
+}
+
+function addLulcLegendControl(map) {
+  const legend = L.control({ position: 'bottomleft' });
+
+  legend.onAdd = function () {
+    const div = L.DomUtil.create('div', 'lulc-legend-card');
+    div.innerHTML = `
+      <div class="lulc-legend-header" onclick="this.parentElement.classList.toggle('collapsed')">
+        <span>🌾 Bhuvan LULC Legend</span>
+        <span class="toggle-icon">▼</span>
+      </div>
+      <div class="lulc-legend-body">
+        <div class="lulc-opacity-row">
+          <label for="lulc-opacity">Overlay Opacity:</label>
+          <input type="range" id="lulc-opacity" min="0.1" max="1.0" step="0.05" value="0.65" />
+          <span id="lulc-opacity-val">65%</span>
+        </div>
+        <div class="lulc-legend-grid">
+          <div class="lulc-item"><span class="lulc-swatch" style="background:#E60000"></span>Built-up (Urban/Rural)</div>
+          <div class="lulc-item"><span class="lulc-swatch" style="background:#FFFF00"></span>Agricultural Land</div>
+          <div class="lulc-item"><span class="lulc-swatch" style="background:#006400"></span>Forest / Vegetation</div>
+          <div class="lulc-item"><span class="lulc-swatch" style="background:#0000FF"></span>Water Bodies</div>
+          <div class="lulc-item"><span class="lulc-swatch" style="background:#D2B48C"></span>Wasteland / Barren</div>
+          <div class="lulc-item"><span class="lulc-swatch" style="background:#90EE90"></span>Grassland / Scrub</div>
+        </div>
+        <div class="lulc-graphic-wrap">
+          <img src="https://bhuvan-ras2.nrsc.gov.in/cgi-bin/LULC250K.exe?request=GetLegendGraphic&layer=LULC250K_2223&format=image/png&version=1.1.1" 
+               alt="Bhuvan Legend" 
+               onerror="this.parentElement.style.display='none'" />
+        </div>
+      </div>
+    `;
+    L.DomEvent.disableClickPropagation(div);
+
+    // Wire up opacity slider directly — no fragile setTimeout needed
+    const slider = div.querySelector('#lulc-opacity');
+    const valLabel = div.querySelector('#lulc-opacity-val');
+    if (slider && bhuvanLulcLayer) {
+      slider.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        bhuvanLulcLayer.setOpacity(val);
+        if (valLabel) valLabel.textContent = Math.round(val * 100) + '%';
+      });
+    }
+
+    return div;
+  };
+
+  legend.addTo(map);
+}
+
 async function initMap() {
   const map = L.map('map', {
     center: [17.8, 75.5],
@@ -46,11 +113,56 @@ async function initMap() {
     zoomControl: true,
   });
 
-  // Dark tile layer
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+  // Base Maps
+  const darkBasemap = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
     attribution: '© OpenStreetMap © CARTO',
     maxZoom: 18,
-  }).addTo(map);
+  });
+
+  const osmBasemap = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap contributors',
+    maxZoom: 19,
+  });
+
+  // Add default dark base layer
+  darkBasemap.addTo(map);
+
+  // Configure / Reuse Bhuvan LULC WMS Layer (cached globally)
+  if (!bhuvanLulcLayer) {
+    bhuvanLulcLayer = L.tileLayer.wms('https://bhuvan-ras2.nrsc.gov.in/cgi-bin/LULC250K.exe', {
+      layers: 'LULC250K_2223',
+      format: 'image/png',
+      transparent: true,
+      version: '1.1.1',
+      srs: 'EPSG:4326',
+      attribution: '© Bhuvan ISRO (LULC 250K)',
+      maxZoom: 19,
+      maxNativeZoom: 10, // Bhuvan WMS has tiles up to zoom 10; Leaflet auto-scales beyond that
+      opacity: 0.65,     // Blends with sharp basemap labels
+    });
+  }
+
+  // Guard: attach tileerror listener only once across all initMap() calls
+  if (!_wmsErrorListenerAdded) {
+    let tileErrorCount = 0;
+    bhuvanLulcLayer.on('tileerror', (err) => {
+      tileErrorCount++;
+      if (tileErrorCount === 5) {
+        console.warn('Bhuvan WMS endpoint failed or rate-limited:', err);
+        showWmsNotice('⚠️ Bhuvan WMS tiles unavailable at this location. Switched to basemap.');
+      }
+    });
+    _wmsErrorListenerAdded = true;
+  }
+
+  // Add Bhuvan LULC overlay by default
+  bhuvanLulcLayer.addTo(map);
+
+  // Dedicated Pane for Route Corridors — guarantees they render ON TOP of LULC tiles
+  map.createPane('routesPane');
+  map.getPane('routesPane').style.zIndex = 650;
+
+  const routesLayerGroup = L.layerGroup().addTo(map);
 
   try {
     const geojson = await fetchJSON('/api/geojson');
@@ -60,36 +172,38 @@ async function initMap() {
       const props = feature.properties;
       const geom = feature.geometry;
 
-      // Resolve route name from properties (supports both 'route' and 'name' keys)
       const routeName = props.route || props.name || `Route ${props.id}`;
       const routeColor = ROUTE_COLORS[routeName] || '#3B82F6';
 
       if (geom.type === 'LineString') {
         const latlngs = geom.coordinates.map(([lng, lat]) => [lat, lng]);
 
-        // Outer glow
+        // Heavy dark outer stroke for high-contrast visibility over colorful LULC tiles
         L.polyline(latlngs, {
-          color: routeColor,
-          weight: 8,
-          opacity: 0.15,
-        }).addTo(map);
+          color: '#000000',
+          weight: 7,
+          opacity: 0.9,
+          pane: 'routesPane',
+        }).addTo(routesLayerGroup);
 
-        // Main line
+        // Main colored line on top of black casing
         const line = L.polyline(latlngs, {
           color: routeColor,
-          weight: 3,
-          opacity: 0.9,
+          weight: 3.5,
+          opacity: 1.0,
           dashArray: routeName === 'Route 2' ? '8 5' : null,
-        }).addTo(map);
+          pane: 'routesPane',
+        }).addTo(routesLayerGroup);
 
-        // Build popup from available properties
+        // Build popup
         let popupContent = `<strong style="color:${routeColor}">${routeName}</strong>`;
         if (props.length_km) popupContent += `<br/><span style="color:#94A3B8">Length: ~${props.length_km} km</span>`;
         if (props.key_stations) popupContent += `<br/><span style="color:#94A3B8">Stations: ${props.key_stations.join(' → ')}</span>`;
         if (props.description) popupContent += `<br/><em style="color:#60A5FA">${props.description}</em>`;
         line.bindPopup(popupContent);
 
-        latlngs.forEach((ll) => bounds.push(ll));
+        // Spread all latlngs into bounds in one call — faster than forEach push
+        bounds.push(...latlngs);
 
       } else if (geom.type === 'Point') {
         const [lng, lat] = geom.coordinates;
@@ -100,7 +214,8 @@ async function initMap() {
 
         const marker = L.marker([lat, lng], {
           icon: L.divIcon({ html: iconHtml, iconSize: [14, 14], iconAnchor: [7, 7], className: '' }),
-        }).addTo(map);
+          pane: 'routesPane',
+        }).addTo(routesLayerGroup);
 
         marker.bindTooltip(props.name || routeName, { direction: 'top', offset: [0, -8], className: '' });
       }
@@ -111,12 +226,28 @@ async function initMap() {
   } catch (e) {
     console.warn('GeoJSON load failed:', e);
   }
+
+  // Layer Toggle Control
+  const baseMaps = {
+    "🌌 Dark Canvas": darkBasemap,
+    "🗺️ OpenStreetMap": osmBasemap,
+  };
+
+  const overlayMaps = {
+    "🌾 Bhuvan LULC Overlay": bhuvanLulcLayer,
+    "🚆 HSR Corridors": routesLayerGroup,
+  };
+
+  L.control.layers(baseMaps, overlayMaps, { position: 'topright', collapsed: true }).addTo(map);
+
+  // Add LULC Legend Control
+  addLulcLegendControl(map);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
 //  2. CRITERIA TABLE
 // ═══════════════════════════════════════════════════════════════════════════════
-async function renderCriteriaTable(criteriaData) {
+function renderCriteriaTable(criteriaData) {
   const tbody = $('criteria-tbody');
   tbody.innerHTML = '';
 
@@ -146,7 +277,7 @@ async function renderCriteriaTable(criteriaData) {
 // ═══════════════════════════════════════════════════════════════════════════════
 let ahpChart = null;
 
-async function renderAHPChart(ahpData) {
+function renderAHPChart(ahpData) {
   const labels = Object.keys(ahpData.weights);
   const data = Object.values(ahpData.weights);
 
@@ -200,7 +331,7 @@ async function renderAHPChart(ahpData) {
 // ═══════════════════════════════════════════════════════════════════════════════
 let scoresChart = null;
 
-async function renderMCDMScores(mcdmData) {
+function renderMCDMScores(mcdmData) {
   const { ranking, scores } = mcdmData;
 
   // Winner badge
@@ -267,8 +398,8 @@ async function renderMCDMScores(mcdmData) {
 // ═══════════════════════════════════════════════════════════════════════════════
 let topsisChart = null;
 
-async function renderTOPSIS(topsisData, mcdmRanking) {
-  const { ranking, scores } = topsisData;
+function renderTOPSIS(topsisData, mcdmRanking) {
+  const { ranking } = topsisData;
   const routes = ranking.map((r) => r.route);
   const data = ranking.map((r) => r.closeness_score);
   const colors = routes.map((r) => ROUTE_COLORS[r]);
@@ -320,7 +451,7 @@ async function renderTOPSIS(topsisData, mcdmRanking) {
 // ═══════════════════════════════════════════════════════════════════════════════
 //  6. CALCULATION TRACE TABLE
 // ═══════════════════════════════════════════════════════════════════════════════
-async function renderTraceTable(mcdmData, normTrace) {
+function renderTraceTable(mcdmData, normTrace) {
   const { scores, trace } = mcdmData;
   const tbody = $('trace-tbody');
   tbody.innerHTML = '';
@@ -363,15 +494,14 @@ async function renderTraceTable(mcdmData, normTrace) {
     tbody.appendChild(tr);
   });
 
-  // Footer totals
+  // Footer totals — highlight each route's score in its own color
   const tfoot = $('trace-tfoot');
   tfoot.innerHTML = `<tr>
     <td colspan="3" style="font-weight:700;font-size:12px;color:#94A3B8">TOTAL SCORE (S_i)</td>
-    ${routes.map((r) => `<td></td>`).join('')}
-    ${routes.map((r) => {
-      const isWinner = r === 'Route 3';
-      return `<td class="val-mono" style="color:${ROUTE_COLORS[r]};font-weight:700">${fmt(scores[r], 5)}</td>`;
-    }).join('')}
+    ${routes.map(() => `<td></td>`).join('')}
+    ${routes.map((r) =>
+      `<td class="val-mono" style="color:${ROUTE_COLORS[r]};font-weight:700">${fmt(scores[r], 5)}</td>`
+    ).join('')}
   </tr>`;
 }
 
@@ -412,18 +542,33 @@ function renderReconciliation(mcdmData) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-//  MAIN — Fetch everything and render
+//  FETCH UTILITY — with AbortController timeout (10 seconds)
 // ═══════════════════════════════════════════════════════════════════════════════
-async function fetchJSON(path) {
-  const res = await fetch(API + path);
-  if (!res.ok) throw new Error(`API ${path} returned ${res.status}`);
-  return res.json();
+async function fetchJSON(path, timeoutMs = 10_000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(API + path, { signal: controller.signal });
+    if (!res.ok) throw new Error(`API ${path} returned ${res.status}`);
+    return res.json();
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      throw new Error(`API ${path} timed out after ${timeoutMs / 1000}s. Is the backend running?`);
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
+// ═══════════════════════════════════════════════════════════════════════════════
+//  MAIN — Fetch API data and map simultaneously, then render all panels
+// ═══════════════════════════════════════════════════════════════════════════════
 async function main() {
   try {
-    // Fetch all data in parallel
-    const [criteriaData, ahpData, resultsData, topsisData] = await Promise.all([
+    // Fire map init AND all API fetches in parallel — map renders while data loads
+    const [, criteriaData, ahpData, resultsData, topsisData] = await Promise.all([
+      initMap(),
       fetchJSON('/api/criteria'),
       fetchJSON('/api/ahp'),
       fetchJSON('/api/results'),
@@ -432,8 +577,7 @@ async function main() {
 
     const { mcdm, normalization_trace } = resultsData;
 
-    // Render all components
-    await initMap();
+    // Render all data panels
     renderCriteriaTable(criteriaData);
     renderAHPChart(ahpData);
     renderMCDMScores(mcdm);
@@ -446,7 +590,7 @@ async function main() {
 
     // Show graceful error state
     document.querySelectorAll('.loading-cell').forEach((el) => {
-      el.textContent = `⚠️ Cannot connect to API (http://127.0.0.1:8000). Start the backend: cd backend && uvicorn main:app --reload`;
+      el.textContent = `⚠️ Cannot connect to API (${API}). Start the backend: cd backend && uvicorn main:app --reload`;
       el.style.color = '#FCA5A5';
     });
 
