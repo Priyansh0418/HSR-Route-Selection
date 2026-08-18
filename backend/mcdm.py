@@ -25,7 +25,7 @@ from typing import Dict, List, Any
 def compute_mcdm(
     weights: Dict[str, float],
     normalized_matrix: Dict[str, Dict[str, float]],
-    criteria_labels: List[str] = None
+    routes: List[str] = None,
 ) -> Dict[str, Any]:
     """
     Compute MCDM weighted-sum scores and per-criterion trace.
@@ -33,7 +33,8 @@ def compute_mcdm(
     Args:
         weights: {criterion_id: weight}  (from AHP, sums to 1.0)
         normalized_matrix: {criterion_id: {route_name: normalized_score}}
-        criteria_labels: optional list mapping criterion IDs to display names
+        routes: explicit ordered list of route names (e.g. ["Route 1","Route 2","Route 3"]).
+                If omitted, derived from the first criterion's keys.
 
     Returns:
         dict with:
@@ -44,13 +45,12 @@ def compute_mcdm(
             - route2_anomaly (dict): diagnosis of Route 2 performance
             - stage_reconciliation (dict): Stage 1 vs Stage 2 explanation
     """
-    routes = None
-    for cid, route_scores in normalized_matrix.items():
-        routes = list(route_scores.keys())
-        break
+    if not normalized_matrix:
+        raise ValueError("normalized_matrix is empty.")
 
     if routes is None:
-        raise ValueError("normalized_matrix is empty.")
+        # Fall back to key order of the first criterion entry
+        routes = list(next(iter(normalized_matrix.values())).keys())
 
     # --- Compute weighted-sum scores ---
     scores = {route: 0.0 for route in routes}

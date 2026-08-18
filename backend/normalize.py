@@ -22,20 +22,30 @@ from typing import Dict, List, Any
 POPULATION_IS_BENEFIT = True
 
 
-def normalize_criterion(values: Dict[str, float], criterion_type: str) -> Dict[str, float]:
+def normalize_criterion(
+    values: Dict[str, float],
+    criterion_type: str,
+    x_min: float = None,
+    x_max: float = None,
+) -> Dict[str, float]:
     """
     Normalize raw values for a single criterion across all routes.
 
     Args:
         values: dict of {route_name: raw_value}
         criterion_type: 'cost' or 'benefit'
+        x_min: pre-computed minimum (optional; computed internally if not supplied)
+        x_max: pre-computed maximum (optional; computed internally if not supplied)
 
     Returns:
         dict of {route_name: normalized_score [0,1]}
     """
-    raw = list(values.values())
-    x_min = min(raw)
-    x_max = max(raw)
+    # Accept pre-computed bounds to avoid redundant iteration when called from normalize_all()
+    if x_min is None or x_max is None:
+        raw = list(values.values())
+        x_min = min(raw)
+        x_max = max(raw)
+
     spread = x_max - x_min
 
     if spread == 0:
@@ -81,10 +91,11 @@ def normalize_all(criteria: List[Dict[str, Any]], population_is_benefit: bool = 
         if cid == "population":
             ctype = "benefit" if population_is_benefit else "cost"
 
+        # Compute bounds once and pass into normalize_criterion to avoid double iteration
         x_min = min(raw)
         x_max = max(raw)
 
-        scores = normalize_criterion(values, ctype)
+        scores = normalize_criterion(values, ctype, x_min=x_min, x_max=x_max)
         normalized_matrix[cid] = scores
 
         # Build trace record

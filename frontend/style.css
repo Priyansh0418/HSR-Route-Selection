@@ -530,6 +530,171 @@ tfoot td {
 .leaflet-popup-content { font-family: var(--font-sans); font-size: 13px; }
 .leaflet-popup-content strong { color: var(--blue-light); }
 
+/* ── Leaflet Layers Control Dark Theme ────────────────────────── */
+.leaflet-control-layers {
+  background: rgba(15, 22, 35, 0.9) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--glass-border) !important;
+  border-radius: var(--radius-md) !important;
+  color: var(--text-primary) !important;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.5) !important;
+  font-family: var(--font-sans) !important;
+  font-size: 12px !important;
+  padding: 8px 12px !important;
+}
+.leaflet-control-layers-toggle {
+  background-color: rgba(15, 22, 35, 0.9) !important;
+  border-radius: var(--radius-sm) !important;
+}
+.leaflet-control-layers-expanded {
+  padding: 10px 14px !important;
+}
+.leaflet-control-layers label {
+  margin-bottom: 6px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+}
+
+/* ── Bhuvan WMS LULC Legend Card & Banner ─────────────────────── */
+.card-map {
+  position: relative;
+}
+
+.lulc-legend-card {
+  background: rgba(15, 22, 35, 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  padding: 10px 14px;
+  font-size: 11px;
+  max-width: 260px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+  transition: all 0.3s ease;
+}
+
+.lulc-legend-header {
+  font-weight: 700;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+  color: var(--blue-light);
+  user-select: none;
+  font-size: 12px;
+}
+
+.lulc-legend-header:hover {
+  color: #fff;
+}
+
+.lulc-legend-body {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lulc-opacity-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  background: rgba(255,255,255,0.04);
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  margin-bottom: 4px;
+}
+
+.lulc-opacity-row input[type="range"] {
+  flex: 1;
+  accent-color: var(--blue);
+  cursor: pointer;
+  height: 4px;
+}
+
+.lulc-opacity-row span {
+  font-family: var(--font-mono);
+  color: var(--blue-light);
+  font-weight: 600;
+  width: 32px;
+  text-align: right;
+}
+
+.bhuvan-wms-tile {
+  image-rendering: -webkit-optimize-contrast;
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+}
+
+.lulc-legend-card.collapsed .lulc-legend-body {
+  display: none;
+}
+
+.lulc-legend-card.collapsed .toggle-icon {
+  transform: rotate(-90deg);
+}
+
+.lulc-legend-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 5px;
+}
+
+.lulc-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+}
+
+.lulc-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  border: 1px solid rgba(255,255,255,0.3);
+  flex-shrink: 0;
+}
+
+.lulc-graphic-wrap img {
+  max-width: 100%;
+  border-radius: 4px;
+  margin-top: 6px;
+  border: 1px solid var(--glass-border);
+}
+
+.wms-notice-banner {
+  position: absolute;
+  bottom: 16px;
+  right: 16px;
+  z-index: 1000;
+  background: rgba(239, 68, 68, 0.95);
+  color: #fff;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.5);
+  backdrop-filter: blur(8px);
+}
+
+.wms-notice-banner button {
+  background: transparent;
+  border: none;
+  color: #fff;
+  cursor: pointer;
+  font-weight: bold;
+  font-size: 14px;
+}
+
 /* ── Responsive ───────────────────────────────────────────────── */
 @media (max-width: 1100px) {
   .main-grid { grid-template-columns: 1fr; }
@@ -564,7 +729,7 @@ tfoot td {
   50%       { box-shadow: 0 0 40px rgba(16,185,129,0.45); }
 }
 
-.rank-1 { animation: fadeUp 0.5s ease both, pulse-glow 3s ease-in-out 1s infinite; }
+.rank-1 { animation: pulse-glow 3s ease-in-out 1s infinite; }
 
 /* ── Scrollbar ────────────────────────────────────────────────── */
 ::-webkit-scrollbar { width: 6px; height: 6px; }

@@ -52,10 +52,13 @@ app = FastAPI(
     version="1.0.0"
 )
 
+# NOTE: allow_origins=["*"] with allow_credentials=True is invalid per the CORS spec
+# and causes browsers to reject credentialed cross-origin requests.
+# Using wildcard origin without credentials for local-dev compatibility.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"]
 )
@@ -78,8 +81,9 @@ def run_pipeline(matrix_data: dict, criteria_data: dict, population_is_benefit: 
     norm_result = normalize_all(criteria_data["criteria"], population_is_benefit)
     norm_matrix = norm_result["normalized_matrix"]
 
-    # 3. MCDM
-    mcdm_result = compute_mcdm(weight_by_id, norm_matrix)
+    # 3. MCDM — pass explicit route order from criteria_data for deterministic ordering
+    route_order = criteria_data.get("routes")  # e.g. ["Route 1", "Route 2", "Route 3"]
+    mcdm_result = compute_mcdm(weight_by_id, norm_matrix, routes=route_order)
 
     # 4. TOPSIS — uses raw values
     raw_values = {c["id"]: c["values"] for c in criteria_data["criteria"]}
@@ -98,15 +102,22 @@ def run_pipeline(matrix_data: dict, criteria_data: dict, population_is_benefit: 
     }
 
 
-# Cache the default pipeline result
-_default_pipeline = None
+# Cache the default pipeline result (pre-warmed at startup)
+_default_pipeline: dict | None = None
 
 
-def get_default_pipeline():
+def get_default_pipeline() -> dict:
     global _default_pipeline
     if _default_pipeline is None:
         _default_pipeline = run_pipeline(MATRIX_DATA, CRITERIA_DATA)
     return _default_pipeline
+
+
+@app.on_event("startup")
+async def startup_event():
+    """Pre-warm the AHP → Normalize → MCDM → TOPSIS pipeline at server startup
+    so the first real HTTP request has zero computation latency."""
+    get_default_pipeline()
 
 
 # ── Pydantic models ────────────────────────────────────────────────────────────
@@ -169,8 +180,7 @@ def recalculate(req: RecalculateRequest):
     Recalculate rankings with a custom pairwise matrix or manual weight overrides.
     Useful for sensitivity analysis and 'what-if' scenarios in the dashboard.
     """
-    global _default_pipeline
-
+    # Note: _default_pipeline is NOT reassigned here — no global needed.
     try:
         if req.matrix is not None:
             # Build new matrix_data from custom matrix

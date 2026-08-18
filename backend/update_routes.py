@@ -1,120 +1,121 @@
+"""
+update_routes.py — Rebuild routes.geojson from scratch using the 3 route
+LineString features already in routes.geojson.
+
+Reads:   backend/data/routes.geojson   (existing 3-route FeatureCollection)
+Writes:  backend/data/routes.geojson   (clean, enriched rebuild)
+
+Enrichment added per-route:
+  - route        : human-readable name  ("Route 1" / "Route 2" / "Route 3")
+  - color        : hex color matching frontend ROUTE_COLORS
+  - length_km    : approximate corridor length (from PRD data)
+  - key_stations : ordered list of major stations along the alignment
+  - description  : one-line summary
+"""
+
 import json
 import math
+import os
+import sys
 
-def process_routes():
-    # Load real route 1 from route_1.geojson.txt
-    with open('route_1.geojson.txt', 'r', encoding='utf-8') as f:
-        r1_data = json.load(f)
-    
-    r1_coords = r1_data['features'][0]['geometry']['coordinates']
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+GEOJSON_FILE = os.path.join(BASE_DIR, "data", "routes.geojson")
 
-    new_geojson = {
+
+# ── Haversine distance (km) between two [lng, lat] points ─────────────────────
+def haversine(p1, p2):
+    R = 6371.0
+    lat1, lon1 = math.radians(p1[1]), math.radians(p1[0])
+    lat2, lon2 = math.radians(p2[1]), math.radians(p2[0])
+    dlat = lat2 - lat1
+    dlon = lon2 - lon1
+    a = math.sin(dlat / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin(dlon / 2) ** 2
+    return R * 2 * math.asin(math.sqrt(a))
+
+
+def polyline_length_km(coords):
+    return sum(haversine(coords[i], coords[i + 1]) for i in range(len(coords) - 1))
+
+
+# ── Per-route metadata (from PRD §3 / criteria.json) ─────────────────────────
+ROUTE_META = {
+    11: {
+        "route":        "Route 1",
+        "color":        "#3B82F6",
+        "key_stations": ["Mumbai (CSMT)", "Kalyan", "Pune", "Solapur", "Gulbarga", "Hyderabad (KSR)"],
+        "description":  "Coastal-aligned corridor via Pune & Solapur; high population catchment."
+    },
+    22: {
+        "route":        "Route 2",
+        "color":        "#EF4444",
+        "key_stations": ["Mumbai (LTT)", "Lonavala", "Pune", "Osmanabad", "Bidar", "Hyderabad (SCR)"],
+        "description":  "Inland alignment via Lonavala Ghats; highest forest & water crossings."
+    },
+    33: {
+        "route":        "Route 3",
+        "color":        "#10B981",
+        "key_stations": ["Mumbai (BKC)", "Panvel", "Pune", "Sholapur", "Raichur", "Hyderabad (NZB)"],
+        "description":  "Optimal alignment; highest industrial connectivity & inter-modal harmony. [SELECTED]"
+    },
+}
+
+
+def rebuild_geojson():
+    # 1. Load existing routes.geojson (contains 3 LineString features)
+    with open(GEOJSON_FILE, encoding="utf-8") as f:
+        src = json.load(f)
+
+    if src.get("type") != "FeatureCollection":
+        print("ERROR: routes.geojson is not a FeatureCollection.", file=sys.stderr)
+        sys.exit(1)
+
+    features = []
+    for feat in src["features"]:
+        feat_id = feat["properties"].get("id")
+        meta = ROUTE_META.get(feat_id)
+        if meta is None:
+            print(f"WARNING: Unknown feature id={feat_id}, skipping.", file=sys.stderr)
+            continue
+
+        coords = feat["geometry"]["coordinates"]
+        length_km = round(polyline_length_km(coords), 2)
+
+        new_props = {
+            "id":           feat_id,
+            "route":        meta["route"],
+            "color":        meta["color"],
+            "length_km":    length_km,
+            "key_stations": meta["key_stations"],
+            "description":  meta["description"],
+        }
+
+        features.append({
+            "type": "Feature",
+            "properties": new_props,
+            "geometry": {
+                "type": "LineString",
+                "coordinates": coords,
+            },
+        })
+
+    # Sort by id so order is always Route 1 → Route 2 → Route 3
+    features.sort(key=lambda f: f["properties"]["id"])
+
+    output = {
         "type": "FeatureCollection",
-        "_source_note": "Route 1 uses real GeoJSON alignment (1,081 GPS coordinates). Routes 2 and 3 use high-fidelity corridor alignments.",
-        "features": [
-            {
-                "type": "Feature",
-                "properties": {
-                    "route_id": "Route 1",
-                    "name": "Route 1 — Mumbai → Pune → Solapur → Hyderabad (Western Corridor)",
-                    "color": "#3B82F6",
-                    "geometry_source": f"Real GIS GeoJSON ({len(r1_coords)} coordinate points)",
-                    "length_km": 789.2,
-                    "total_points": len(r1_coords),
-                    "key_stations": ["Mumbai (CSMT/BKC)", "Thane", "Panvel", "Khopoli (Bhor Ghat)", "Pune Jn", "Daund", "Baramati", "Solapur", "Gulbarga (Kalaburagi)", "Wadi Jn", "Hyderabad (HYB)"],
-                    "description": "Western alignment following the established Mumbai-Pune Expressway corridor, transitioning across the Deccan plateau via Solapur to Hyderabad.",
-                    "rationale": {
-                        "summary": "Route 1 follows the established economic and transport spine of Maharashtra and northern Karnataka. It connects the Mumbai Metropolitan Region (MMR) directly through the Pune urban cluster and Solapur textile hub into Hyderabad.",
-                        "terrain": "Crosses the challenging Western Ghats escarpment via the proven Bhor Ghat corridor (Khopoli–Lonavala) using engineered gradients/tunnels. Once on the Deccan Plateau, terrain is gently undulating with minimal cutting/filling required.",
-                        "population": "472.55 Lakh catchment. Direct service to high-density agglomerations (Mumbai MMR, Pune, Solapur, Gulbarga, Hyderabad) and rapid-growth satellite towns (Panvel, Baramati).",
-                        "environmental": "Forest coverage: 57.781 km (moderately low). Water crossings: 1.395 km (Lowest of all candidate routes — skillfully avoids broad river floodplain crossings). Sensitive ecological score: 22.",
-                        "infrastructure": "Leverages existing multi-modal infrastructure: parallel to Mumbai–Pune Expressway, JNPT port connectivity, and electrified Central Railway corridors. Highest inter-modal synergy for freight and passenger interchange.",
-                        "tradeoffs": "Longer corridor (789 km) compared to central Route 2, and slightly higher forest intersection in the Ghats section than Route 3."
-                    }
-                },
-                "geometry": {
-                    "type": "LineString",
-                    "coordinates": r1_coords
-                }
-            },
-            {
-                "type": "Feature",
-                "properties": {
-                    "route_id": "Route 2",
-                    "name": "Route 2 — Mumbai → Pune → Ahmednagar → Bidar → Hyderabad (Central Corridor)",
-                    "color": "#EF4444",
-                    "geometry_source": "Central Plateau Alignment (Candidate 2)",
-                    "length_km": 680.0,
-                    "total_points": 9,
-                    "key_stations": ["Mumbai (BKC)", "Pune Jn", "Ahmednagar", "Beed", "Latur", "Osmanabad", "Bidar", "Zahirabad", "Hyderabad (HYB)"],
-                    "description": "Central alignment through Marathwada. Shortest physical distance but suffers from high environmental disruption and low industrial density.",
-                    "rationale": {
-                        "summary": "Route 2 was evaluated as the shortest geometric line between Pune and Hyderabad. While physically shorter by ~100 km, multi-criteria analysis reveals critical flaws that make it the least viable alignment.",
-                        "terrain": "Traverses the semi-arid Marathwada plateau with multiple river basin crossings (Bhima, Sina, Manjra rivers). Requires elevated viaducts over expansive black cotton soil zones.",
-                        "population": "503.65 Lakh catchment (Highest nominal population due to broad Marathwada district coverage), but lower economic transit demand compared to major industrial centers.",
-                        "environmental": "Forest coverage: 60.756 km (Highest / Worst). Water crossings: 3.048 km (Highest / Worst — crosses multiple river systems). Sensitive area exposure: 28 (Worst — near reserved wildlife and catchment zones).",
-                        "infrastructure": "Minimal existing high-speed trunk rail infrastructure along the Ahmednagar–Bidar axis. Requires extensive greenfield land acquisition with higher capital expenditure per km.",
-                        "tradeoffs": "Lowest MCDM composite score (0.116). Fails on 4 out of 7 criteria despite shortest track length."
-                    }
-                },
-                "geometry": {
-                    "type": "LineString",
-                    "coordinates": [
-                        [72.8777, 19.0760], [73.0297, 18.9200], [73.8567, 18.5204],
-                        [74.5500, 18.2000], [75.2000, 18.0800], [75.9000, 17.9100],
-                        [76.9200, 17.9200], [77.5200, 17.7500], [78.4867, 17.3850]
-                    ]
-                }
-            },
-            {
-                "type": "Feature",
-                "properties": {
-                    "route_id": "Route 3",
-                    "name": "Route 3 — Mumbai → Pune → Satara → Yadgir → Hyderabad (Southern Express)",
-                    "color": "#10B981",
-                    "geometry_source": "Optimized Multi-Criteria Alignment (MCDM & TOPSIS Winner)",
-                    "length_km": 695.0,
-                    "total_points": 9,
-                    "key_stations": ["Mumbai (BKC)", "Navi Mumbai", "Pune Jn", "Satara", "Sangli/Miraj", "Bijapur (Vijayapura)", "Yadgir", "Mahbubnagar", "Hyderabad (HYB)"],
-                    "description": "Recommended alignment. Optimal balance across all spatial criteria: superior industrial connectivity, minimal forest loss, and top inter-modal harmony.",
-                    "rationale": {
-                        "summary": "Route 3 is the decisively selected optimal corridor (MCDM Score: 0.890, TOPSIS Rank: 1). It links the high-growth agro-industrial belt of Western Maharashtra and Northern Karnataka directly with the Hyderabad IT & Pharma corridor.",
-                        "terrain": "Utilizes favorable southern plateau topography with gentle elevation transitions south of Pune. Avoids steep escarpments and unstable geological faults.",
-                        "population": "476.66 Lakh well-distributed population with exceptionally high per-capita mobility demand across Pune, Satara, Sangli-Miraj, and Hyderabad.",
-                        "environmental": "Forest coverage: 57.652 km (Lowest of all 3 routes — minimizes deforestation). Water crossings: 1.718 km (Controlled and manageable). Sensitive area score: 20 (Best / Lowest environmental disturbance).",
-                        "infrastructure": "Connects directly to major MIDC zones, sugar & textile agro-industries, and cement manufacturing hubs in Yadgir/Wadi (Industrial score: 140 — Highest). Inter-modal harmony: 28 (Highest).",
-                        "tradeoffs": "Requires 15 km more track than Route 2, but achieves 7.6x higher overall suitability score."
-                    }
-                },
-                "geometry": {
-                    "type": "LineString",
-                    "coordinates": [
-                        [72.8777, 19.0760], [73.0297, 18.9200], [73.8567, 18.5204],
-                        [74.0000, 17.6800], [74.8000, 17.4000], [75.6000, 17.0000],
-                        [76.5000, 16.9000], [77.3000, 16.7500], [78.4867, 17.3850]
-                    ]
-                }
-            },
-            # Key stations
-            {"type": "Feature", "properties": {"type": "terminal", "name": "Mumbai (CSMT / BKC)", "route": "all", "city": "Mumbai"}, "geometry": {"type": "Point", "coordinates": [72.8369, 19.0082]}},
-            {"type": "Feature", "properties": {"type": "major_station", "name": "Pune Junction", "route": "all", "city": "Pune"}, "geometry": {"type": "Point", "coordinates": [73.8567, 18.5204]}},
-            {"type": "Feature", "properties": {"type": "terminal", "name": "Hyderabad (HYB / Secunderabad)", "route": "all", "city": "Hyderabad"}, "geometry": {"type": "Point", "coordinates": [78.4410, 17.4614]}},
-            {"type": "Feature", "properties": {"type": "station", "name": "Panvel", "route": "Route 1", "city": "Panvel"}, "geometry": {"type": "Point", "coordinates": [73.1100, 18.9894]}},
-            {"type": "Feature", "properties": {"type": "station", "name": "Khopoli (Ghat Base)", "route": "Route 1", "city": "Khopoli"}, "geometry": {"type": "Point", "coordinates": [73.3500, 18.7800]}},
-            {"type": "Feature", "properties": {"type": "station", "name": "Solapur", "route": "Route 1", "city": "Solapur"}, "geometry": {"type": "Point", "coordinates": [75.0451, 17.8316]}},
-            {"type": "Feature", "properties": {"type": "station", "name": "Gulbarga (Kalaburagi)", "route": "Route 1", "city": "Gulbarga"}, "geometry": {"type": "Point", "coordinates": [76.8239, 17.3297]}},
-            {"type": "Feature", "properties": {"type": "station", "name": "Ahmednagar", "route": "Route 2", "city": "Ahmednagar"}, "geometry": {"type": "Point", "coordinates": [74.7500, 19.0950]}},
-            {"type": "Feature", "properties": {"type": "station", "name": "Bidar", "route": "Route 2", "city": "Bidar"}, "geometry": {"type": "Point", "coordinates": [77.5200, 17.9200]}},
-            {"type": "Feature", "properties": {"type": "station", "name": "Satara", "route": "Route 3", "city": "Satara"}, "geometry": {"type": "Point", "coordinates": [74.0000, 17.6800]}},
-            {"type": "Feature", "properties": {"type": "station", "name": "Sangli / Miraj", "route": "Route 3", "city": "Sangli"}, "geometry": {"type": "Point", "coordinates": [74.5604, 16.8524]}},
-            {"type": "Feature", "properties": {"type": "station", "name": "Yadgir", "route": "Route 3", "city": "Yadgir"}, "geometry": {"type": "Point", "coordinates": [77.1350, 16.7700]}}
-        ]
+        "name": "HSR_Mumbai_Pune_Hyderabad_Routes",
+        "features": features,
     }
 
-    with open('backend/data/routes.geojson', 'w', encoding='utf-8') as f:
-        json.dump(new_geojson, f, indent=2)
+    # 2. Write back (compact, no extra whitespace to keep file small)
+    with open(GEOJSON_FILE, "w", encoding="utf-8") as f:
+        json.dump(output, f, separators=(",", ":"), ensure_ascii=False)
 
-    print(f"Successfully integrated {len(r1_coords)} coordinates for Route 1 and route rationales.")
+    print(f"routes.geojson rebuilt: {len(features)} routes written to {GEOJSON_FILE}")
+    for feat in features:
+        p = feat["properties"]
+        print(f"  {p['route']} | coords={len(feat['geometry']['coordinates'])} | ~{p['length_km']} km")
 
-if __name__ == '__main__':
-    process_routes()
+
+if __name__ == "__main__":
+    rebuild_geojson()
