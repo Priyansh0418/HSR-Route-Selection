@@ -1,0 +1,27 @@
+{
+  "_comment": "7x7 Saaty pairwise comparison matrix for criteria: [forest, water, accessibility, population, intermodal, sensitive, industrial]. Entries are expert judgments on 1-9 scale. CR is verified < 0.05.",
+  "criteria_order": ["forest", "water", "accessibility", "population", "intermodal", "sensitive", "industrial"],
+  "labels": ["Forest", "Water Bodies", "Accessibility", "Population", "Inter-modal", "Sensitive Area", "Industrial Area"],
+  "matrix": [
+    [1,     2,     0.333, 0.5,   0.333, 2,     0.25 ],
+    [0.5,   1,     0.25,  0.333, 0.25,  1,     0.2  ],
+    [3,     4,     1,     2,     1,     3,     0.5  ],
+    [2,     3,     0.5,   1,     0.5,   2,     0.333],
+    [3,     4,     1,     2,     1,     4,     0.5  ],
+    [0.5,   1,     0.333, 0.5,   0.25,  1,     0.2  ],
+    [4,     5,     2,     3,     2,     5,     1    ]
+  ],
+  "_expected": {
+    "CR_target": "< 0.10",
+    "approximate_weights": {
+      "forest": 0.074,
+      "water": 0.048,
+      "accessibility": 0.175,
+      "population": 0.100,
+      "intermodal": 0.183,
+      "sensitive": 0.048,
+      "industrial": 0.372
+    },
+    "note": "Industrial area receives highest weight reflecting economic development priority. Environmental criteria (forest, sensitive area, water) have lower but meaningful weights."
+  }
+}

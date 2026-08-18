@@ -1,0 +1,111 @@
+{
+  "type": "FeatureCollection",
+  "_comment": "Approximate corridor alignments for HSR Mumbai-Pune-Hyderabad. Three candidate routes with different alignments through Maharashtra and Telangana.",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "route_id": "Route 1",
+        "name": "Route 1 — Via NH48/Pune-Solapur-Hyderabad",
+        "color": "#3B82F6",
+        "description": "Western corridor via Pune-Solapur axis. Traverses moderate forest zones, lower water crossings.",
+        "length_km": 710,
+        "key_stations": ["Mumbai CSMT", "Pune", "Solapur", "Gulbarga", "Hyderabad"]
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [72.8777, 19.0760],
+          [73.0297, 18.9200],
+          [73.8567, 18.5204],
+          [74.1200, 18.0500],
+          [75.0800, 17.6868],
+          [75.8000, 17.3500],
+          [76.4600, 17.3300],
+          [77.2500, 17.3800],
+          [78.4867, 17.3850]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "route_id": "Route 2",
+        "name": "Route 2 — Via NH65/Pune-Bidar-Hyderabad",
+        "color": "#EF4444",
+        "description": "Central corridor via Bidar. Higher forest and water body crossings, more sensitive ecological zones.",
+        "length_km": 680,
+        "key_stations": ["Mumbai CSMT", "Pune", "Ahmednagar", "Bidar", "Hyderabad"]
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [72.8777, 19.0760],
+          [73.0297, 18.9200],
+          [73.8567, 18.5204],
+          [74.5500, 18.2000],
+          [75.2000, 18.0800],
+          [75.9000, 17.9100],
+          [76.9200, 17.9200],
+          [77.5200, 17.7500],
+          [78.4867, 17.3850]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "route_id": "Route 3",
+        "name": "Route 3 — Via NH65/Pune-Gulbarga Express Corridor",
+        "color": "#10B981",
+        "description": "Optimal corridor with best industrial connectivity, lowest sensitive area score, best inter-modal harmony.",
+        "length_km": 695,
+        "key_stations": ["Mumbai CSMT", "Pune", "Satara", "Sholapur", "Yadgir", "Hyderabad"]
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [72.8777, 19.0760],
+          [73.0297, 18.9200],
+          [73.8567, 18.5204],
+          [74.0000, 17.6800],
+          [74.8000, 17.4000],
+          [75.6000, 17.0000],
+          [76.5000, 16.9000],
+          [77.3000, 16.7500],
+          [78.4867, 17.3850]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "type": "station", "name": "Mumbai CSMT", "route": "all" },
+      "geometry": { "type": "Point", "coordinates": [72.8777, 19.0760] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "type": "station", "name": "Pune Junction", "route": "all" },
+      "geometry": { "type": "Point", "coordinates": [73.8567, 18.5204] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "type": "station", "name": "Hyderabad (HYB)", "route": "all" },
+      "geometry": { "type": "Point", "coordinates": [78.4867, 17.3850] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "type": "station", "name": "Solapur", "route": "Route 1" },
+      "geometry": { "type": "Point", "coordinates": [75.0800, 17.6868] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "type": "station", "name": "Bidar", "route": "Route 2" },
+      "geometry": { "type": "Point", "coordinates": [76.9200, 17.9200] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "type": "station", "name": "Yadgir", "route": "Route 3" },
+      "geometry": { "type": "Point", "coordinates": [77.3000, 16.7500] }
+    }
+  ]
+}

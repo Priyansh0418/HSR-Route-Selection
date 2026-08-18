@@ -1,0 +1,65 @@
+{
+  "routes": ["Route 1", "Route 2", "Route 3"],
+  "criteria": [
+    {
+      "id": "forest",
+      "name": "Forest Area",
+      "unit": "km",
+      "type": "cost",
+      "description": "Total forested land intersected by alignment (less is better)",
+      "values": { "Route 1": 57.781, "Route 2": 60.756, "Route 3": 57.652 }
+    },
+    {
+      "id": "water",
+      "name": "Water Bodies",
+      "unit": "km",
+      "type": "cost",
+      "description": "Total water body crossings (less is better)",
+      "values": { "Route 1": 1.395, "Route 2": 3.048, "Route 3": 1.718 }
+    },
+    {
+      "id": "accessibility",
+      "name": "Accessibility",
+      "unit": "score",
+      "type": "benefit",
+      "description": "Multi-modal transport connectivity score (higher is better)",
+      "values": { "Route 1": 6, "Route 2": 5, "Route 3": 7 }
+    },
+    {
+      "id": "population",
+      "name": "Population Served",
+      "unit": "lakh",
+      "type": "benefit",
+      "description": "Catchment population in lakh (configurable; default: benefit)",
+      "benefit_configurable": true,
+      "values": { "Route 1": 472.55, "Route 2": 503.65, "Route 3": 476.66 }
+    },
+    {
+      "id": "intermodal",
+      "name": "Inter-modal Harmony",
+      "unit": "score",
+      "type": "benefit",
+      "description": "Integration with existing rail/road/metro networks (higher is better)",
+      "values": { "Route 1": 23, "Route 2": 21, "Route 3": 28 }
+    },
+    {
+      "id": "sensitive",
+      "name": "Sensitive Area",
+      "unit": "score",
+      "type": "cost",
+      "description": "Ecologically / heritage sensitive area exposure (lower is better)",
+      "values": { "Route 1": 22, "Route 2": 28, "Route 3": 20 }
+    },
+    {
+      "id": "industrial",
+      "name": "Industrial Area",
+      "unit": "score",
+      "type": "benefit",
+      "description": "Proximity and connectivity to industrial zones (higher is better)",
+      "values": { "Route 1": 130, "Route 2": 115, "Route 3": 140 }
+    }
+  ],
+  "config": {
+    "POPULATION_IS_BENEFIT": true
+  }
+}
