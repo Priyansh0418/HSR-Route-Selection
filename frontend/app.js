@@ -60,8 +60,11 @@ async function initMap() {
       const props = feature.properties;
       const geom = feature.geometry;
 
+      // Resolve route name from properties (supports both 'route' and 'name' keys)
+      const routeName = props.route || props.name || `Route ${props.id}`;
+      const routeColor = ROUTE_COLORS[routeName] || '#3B82F6';
+
       if (geom.type === 'LineString') {
-        const routeColor = props.color || '#3B82F6';
         const latlngs = geom.coordinates.map(([lng, lat]) => [lat, lng]);
 
         // Outer glow
@@ -76,15 +79,15 @@ async function initMap() {
           color: routeColor,
           weight: 3,
           opacity: 0.9,
-          dashArray: props.route_id === 'Route 2' ? '8 5' : null,
+          dashArray: routeName === 'Route 2' ? '8 5' : null,
         }).addTo(map);
 
-        line.bindPopup(`
-          <strong>${props.name}</strong><br/>
-          <span style="color:#94A3B8">Length: ~${props.length_km} km</span><br/>
-          <span style="color:#94A3B8">Stations: ${props.key_stations.join(' → ')}</span><br/>
-          <em style="color:#60A5FA">${props.description}</em>
-        `);
+        // Build popup from available properties
+        let popupContent = `<strong style="color:${routeColor}">${routeName}</strong>`;
+        if (props.length_km) popupContent += `<br/><span style="color:#94A3B8">Length: ~${props.length_km} km</span>`;
+        if (props.key_stations) popupContent += `<br/><span style="color:#94A3B8">Stations: ${props.key_stations.join(' → ')}</span>`;
+        if (props.description) popupContent += `<br/><em style="color:#60A5FA">${props.description}</em>`;
+        line.bindPopup(popupContent);
 
         latlngs.forEach((ll) => bounds.push(ll));
 
@@ -93,13 +96,13 @@ async function initMap() {
         const isShared = props.route === 'all';
         const iconHtml = isShared
           ? `<div style="background:linear-gradient(135deg,#1a237e,#006064);width:14px;height:14px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 8px rgba(59,130,246,0.5)"></div>`
-          : `<div style="background:${ROUTE_COLORS[props.route]};width:10px;height:10px;border-radius:50%;border:1.5px solid rgba(255,255,255,0.5)"></div>`;
+          : `<div style="background:${routeColor};width:10px;height:10px;border-radius:50%;border:1.5px solid rgba(255,255,255,0.5)"></div>`;
 
         const marker = L.marker([lat, lng], {
           icon: L.divIcon({ html: iconHtml, iconSize: [14, 14], iconAnchor: [7, 7], className: '' }),
         }).addTo(map);
 
-        marker.bindTooltip(props.name, { direction: 'top', offset: [0, -8], className: '' });
+        marker.bindTooltip(props.name || routeName, { direction: 'top', offset: [0, -8], className: '' });
       }
     });
 
